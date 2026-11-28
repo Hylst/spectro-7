@@ -227,7 +227,7 @@ export default function App() {
         <FlashlightFog danger={false} intensity={0.1} />
         <StaticOverlay intensity={0.12} />
         <div className="absolute right-4 top-4 z-30">
-          <button onClick={toggleMute} className="border border-emerald-800 bg-black/60 px-3 py-1 text-xs text-emerald-400 hover:bg-emerald-900/40">
+          <button onClick={toggleMute} aria-label={muted ? "Activer le son" : "Couper le son"} className="border border-emerald-800 bg-black/60 px-3 py-1 text-xs text-emerald-400 hover:bg-emerald-900/40">
             {muted ? "🔇 MUET" : "🔊 SON"}
           </button>
         </div>
@@ -341,7 +341,7 @@ export default function App() {
                 {sanity.toFixed(0)}%
               </span>
             </span>
-            <button onClick={toggleMute} className="border border-emerald-800 bg-black/40 px-2 py-0.5 text-emerald-400 hover:bg-emerald-900/40">
+            <button onClick={toggleMute} aria-label={muted ? "Activer le son" : "Couper le son"} className="border border-emerald-800 bg-black/40 px-2 py-0.5 text-emerald-400 hover:bg-emerald-900/40">
               {muted ? "🔇" : "🔊"}
             </button>
             <span className="hidden text-emerald-700 lg:inline">{nowTime()}</span>

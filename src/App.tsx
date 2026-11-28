@@ -231,7 +231,7 @@ export default function App() {
             {muted ? "🔇 MUET" : "🔊 SON"}
           </button>
         </div>
-        <div className="relative z-10 max-w-2xl px-6 text-center">
+        <div className="relative z-10 max-w-2xl min-h-[420px] px-6 text-center">
           <div className="pointer-events-none absolute -top-28 left-1/2 z-0 hidden -translate-x-1/2 scale-[0.6] opacity-50 sm:block">
             <GhostApparition opacity={0.5} />
           </div>

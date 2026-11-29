@@ -1,68 +1,87 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SPIRIT_PHRASES } from "../game/data";
 
-type Props = { active: boolean; ghostNearby: boolean };
+type Props = {
+  active: boolean;
+  ghostNearby: boolean;
+  onPhrase: (phrase: string) => void;
+};
 
-export default function SpiritBox({ active, ghostNearby }: Props) {
+const NOISE = "▒░▓█▓▒░ kkkkkrrrshhh ░▒▓█▓▒░";
+
+export default function SpiritBox({ active, ghostNearby, onPhrase }: Props) {
   const [freq, setFreq] = useState(89.3);
-  const [text, setText] = useState("...");
+  const [text, setText] = useState("…");
+  const phraseRef = useRef(onPhrase);
+  phraseRef.current = onPhrase;
 
   useEffect(() => {
-    if (!active) return;
-    const id = setInterval(() => {
-      setFreq((f) => {
-        let nf = f + (Math.random() - 0.5) * 4;
-        if (nf < 88) nf = 108;
-        if (nf > 108) nf = 88;
-        return nf;
+    if (!active) {
+      setText("— éteint —");
+      return;
+    }
+    const id = window.setInterval(() => {
+      setFreq((current) => {
+        let next = current + (Math.random() - 0.5) * 4;
+        if (next < 88) next = 108;
+        if (next > 108) next = 88;
+        return next;
       });
       if (ghostNearby && Math.random() < 0.55) {
-        setText(SPIRIT_PHRASES[Math.floor(Math.random() * SPIRIT_PHRASES.length)]);
+        const phrase = SPIRIT_PHRASES[Math.floor(Math.random() * SPIRIT_PHRASES.length)];
+        setText(phrase);
+        phraseRef.current(phrase);
       } else {
-        const noise = "▒░▓█▓▒░ kkkkkrrrshhh ░▒▓█▓▒░";
-        setText(noise.slice(0, 10 + Math.floor(Math.random() * 15)));
+        setText(NOISE.slice(0, 10 + Math.floor(Math.random() * 15)));
       }
-    }, 600);
-    return () => clearInterval(id);
+    }, 1400);
+    return () => window.clearInterval(id);
   }, [active, ghostNearby]);
 
+  const bars = Array.from({ length: 14 }).map((_, index) => {
+    const height = active ? 20 + Math.random() * 80 : 5;
+    const color =
+      index < 5 ? "bg-emerald-400" : index < 10 ? "bg-yellow-400" : "bg-red-500";
+    return { height, color };
+  });
+
   return (
-    <div className="rounded-md border-2 border-emerald-900/60 bg-black/70 p-3">
-      <div className="mb-2 flex items-center justify-between text-emerald-400">
-        <span className="text-lg tracking-widest">SPIRIT-BOX</span>
-        <span className={`text-sm ${active ? "text-emerald-300" : "text-emerald-800"}`}>
+    <div className="panel" data-testid="spirit-box">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="panel-title">SPIRIT-BOX</span>
+        <span className={`text-xs ${active ? "text-emerald-200" : "text-emerald-700"}`}>
           {active ? "● ON" : "○ OFF"}
         </span>
       </div>
 
-      <div className="mb-2 flex items-baseline gap-2 border-b border-emerald-900/40 pb-2">
-        <span className="text-2xl glow-amber text-amber-300">{freq.toFixed(1)}</span>
-        <span className="text-xs text-emerald-700">MHz</span>
-        <div className="ml-auto flex gap-px">
-          {Array.from({ length: 12 }).map((_, i) => (
+      <div className="mb-2 flex items-baseline gap-2 border-b border-emerald-950 pb-2">
+        <span className="text-2xl tabular-nums text-amber-200 glow-amber">{freq.toFixed(1)}</span>
+        <span className="text-xs text-emerald-500">MHz</span>
+        <div className="ml-auto flex h-5 items-end gap-px" aria-hidden="true">
+          {bars.map((bar, index) => (
             <div
-              key={i}
-              className={`h-3 w-1 ${
-                active && Math.random() > 0.4
-                  ? i < 4
-                    ? "bg-emerald-400"
-                    : i < 8
-                    ? "bg-yellow-400"
-                    : "bg-red-500"
-                  : "bg-emerald-950"
-              }`}
+              key={index}
+              className={`w-1 ${active ? bar.color : "bg-emerald-950"}`}
+              style={{ height: `${bar.height}%` }}
             />
           ))}
         </div>
       </div>
 
       <div
-        className={`min-h-[2.5rem] font-mono text-sm ${
-          ghostNearby && active ? "glow-red text-red-300 flicker-strong" : "text-emerald-700"
+        className={`min-h-[2.8rem] rounded-sm border px-2 py-1.5 font-mono text-sm ${
+          ghostNearby && active
+            ? "border-red-500/50 bg-red-950/20 text-red-200 glow-red flicker-strong"
+            : "border-emerald-950 bg-black/50 text-emerald-500"
         }`}
+        data-testid="spirit-phrase"
+        aria-live="polite"
       >
         &gt; {active ? text : "— éteint —"}
       </div>
+      <p className="mt-2 text-[11px] leading-snug text-emerald-600">
+        La Spirit-Box ne capte les voix que dans la pièce de l'entité.
+      </p>
     </div>
   );
 }

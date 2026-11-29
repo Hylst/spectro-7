@@ -1,0 +1,52 @@
+W1129 21:26:16.524000 17764 venv\Lib\site-packages\torch\distributed\elastic\multiprocessing\redirects.py:29] NOTE: Redirects are currently not supported in Windows or MacOs.
+Unable to import `torchao` Tensor objects. This may affect loading checkpoints serialized with `torchao`
+{
+  "status": "ok",
+  "provider": "sdcpp",
+  "model": "z-image-turbo-sdcpp",
+  "save_dir": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\rooms",
+  "images": [
+    {
+      "path": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\rooms\\sdcpp-z-image-turbo\\20261129-212632_found-footage-horror-photograph-abandoned-manor_seed550648657.webp",
+      "seed": 550648657,
+      "prompt": "found footage horror photograph of an abandoned manor entrance hall at night, grand wooden staircase, cracked marble floor, dead leaves, dust sheets, tall windows with dim green moonlight, thick dust in the air, deep shadows, heavy film grain, dark emerald night vision grade, wide angle, empty, no people, no text, no signs"
+    },
+    {
+      "path": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\rooms\\sdcpp-z-image-turbo\\20261129-212638_found-footage-horror-photograph-abandoned-manor_seed1203396266.webp",
+      "seed": 1203396266,
+      "prompt": "found footage horror photograph of an abandoned manor living room at night, dust-covered armchairs, cold fireplace, tall broken mirror, melted candelabra, heavy velvet curtains, dim green moonlight, deep shadows, heavy film grain, dark emerald night vision grade, wide angle, empty, no people, no text, no signs"
+    },
+    {
+      "path": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\rooms\\sdcpp-z-image-turbo\\20261129-212644_found-footage-horror-photograph-abandoned-manor_seed1457614384.webp",
+      "seed": 1457614384,
+      "prompt": "found footage horror photograph of an abandoned manor kitchen at night, old stone sink, hanging copper pots, rusty cast iron stove, overturned chairs, cracked tiles, faint green moonlight through a dirty window, deep shadows, heavy film grain, dark emerald night vision grade, wide angle, empty, no people, no text, no signs"
+    },
+    {
+      "path": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\rooms\\sdcpp-z-image-turbo\\20261129-212651_found-footage-horror-photograph-long-narrow_seed1138647681.webp",
+      "seed": 1138647681,
+      "prompt": "found footage horror photograph of a long narrow manor corridor at night, peeling floral wallpaper, several closed wooden doors, single bare hanging bulb, worn carpet, deep shadows, faint green light, heavy film grain, dark emerald night vision grade, wide angle, empty, no people, no text, no signs"
+    },
+    {
+      "path": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\rooms\\sdcpp-z-image-turbo\\20261129-212657_found-footage-horror-photograph-abandoned-manor_seed1040317351.webp",
+      "seed": 1040317351,
+      "prompt": "found footage horror photograph of an abandoned manor bedroom at night, four-poster bed with torn canopy, antique wardrobe, lace curtains, dust covering everything, faint green moonlight, deep shadows, heavy film grain, dark emerald night vision grade, wide angle, empty, no people, no text, no signs"
+    },
+    {
+      "path": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\rooms\\sdcpp-z-image-turbo\\20261129-212703_found-footage-horror-photograph-abandoned-manor_seed586720970.webp",
+      "seed": 586720970,
+      "prompt": "found footage horror photograph of an abandoned manor bathroom at night, clawfoot bathtub, cracked white tiles, tarnished mirror, dripping faucet, thin mist, faint green moonlight, deep shadows, heavy film grain, dark emerald night vision grade, wide angle, empty, no people, no text, no signs"
+    },
+    {
+      "path": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\rooms\\sdcpp-z-image-turbo\\20261129-212709_found-footage-horror-photograph-manor-attic_seed269357111.webp",
+      "seed": 269357111,
+      "prompt": "found footage horror photograph of a manor attic at night, stacked wooden trunks, furniture under dusty sheets, round window with moonlight, cobwebs, exposed beams, deep shadows, heavy film grain, dark emerald night vision grade, wide angle, empty, no people, no text, no signs"
+    },
+    {
+      "path": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\rooms\\sdcpp-z-image-turbo\\20261129-212715_found-footage-horror-photograph-stone-cellar_seed1983929834.webp",
+      "seed": 1983929834,
+      "prompt": "found footage horror photograph of a stone cellar under a manor at night, arched vaults, empty wine racks, shallow puddles, worn stone stairs, faint green light from above, deep shadows, heavy film grain, dark emerald night vision grade, wide angle, empty, no people, no text, no signs"
+    }
+  ],
+  "server_reused": false,
+  "keep_server": false
+}

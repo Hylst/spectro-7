@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
 type Props = {
-  danger: boolean; // ghost nearby
-  intensity: number; // static intensity 0..1
+  danger: boolean;
+  intensity: number;
 };
 
 /**
  * Atmospheric overlay: drifting fog, floating motes, vignette flashlight
- * that follows the cursor, and a red danger wash when the ghost is near.
+ * that follows the pointer, and a red danger wash when the entity is near.
  */
 export default function FlashlightFog({ danger, intensity }: Props) {
   const [pos, setPos] = useState({ x: 50, y: 50 });
@@ -15,23 +15,23 @@ export default function FlashlightFog({ danger, intensity }: Props) {
   const target = useRef({ x: 50, y: 50 });
 
   useEffect(() => {
-    const move = (e: MouseEvent) => {
+    const move = (event: PointerEvent) => {
       target.current = {
-        x: (e.clientX / window.innerWidth) * 100,
-        y: (e.clientY / window.innerHeight) * 100,
+        x: (event.clientX / window.innerWidth) * 100,
+        y: (event.clientY / window.innerHeight) * 100,
       };
     };
-    window.addEventListener("mousemove", move);
+    window.addEventListener("pointermove", move, { passive: true });
     const loop = () => {
-      setPos((p) => ({
-        x: p.x + (target.current.x - p.x) * 0.12,
-        y: p.y + (target.current.y - p.y) * 0.12,
+      setPos((current) => ({
+        x: current.x + (target.current.x - current.x) * 0.12,
+        y: current.y + (target.current.y - current.y) * 0.12,
       }));
       raf.current = requestAnimationFrame(loop);
     };
     raf.current = requestAnimationFrame(loop);
     return () => {
-      window.removeEventListener("mousemove", move);
+      window.removeEventListener("pointermove", move);
       if (raf.current) cancelAnimationFrame(raf.current);
     };
   }, []);
@@ -41,34 +41,34 @@ export default function FlashlightFog({ danger, intensity }: Props) {
       left: Math.random() * 100,
       bottom: Math.random() * 30,
       size: 1 + Math.random() * 3,
-      dur: 8 + Math.random() * 12,
+      duration: 8 + Math.random() * 12,
       delay: Math.random() * 10,
-    }))
+    })),
   );
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
-      {/* Fog layers */}
+    <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden="true">
       <div className="fog-layer" style={{ top: "30%", animationDuration: "20s" }} />
-      <div className="fog-layer" style={{ top: "55%", animationDuration: "26s", animationDelay: "-6s", opacity: 0.6 }} />
+      <div
+        className="fog-layer"
+        style={{ top: "55%", animationDuration: "26s", animationDelay: "-6s", opacity: 0.6 }}
+      />
 
-      {/* Floating motes */}
-      {motes.current.map((m, i) => (
+      {motes.current.map((mote, index) => (
         <span
-          key={i}
+          key={index}
           className="mote"
           style={{
-            left: `${m.left}%`,
-            bottom: `${m.bottom}%`,
-            width: `${m.size}px`,
-            height: `${m.size}px`,
-            animationDuration: `${m.dur}s`,
-            animationDelay: `${m.delay}s`,
+            left: `${mote.left}%`,
+            bottom: `${mote.bottom}%`,
+            width: `${mote.size}px`,
+            height: `${mote.size}px`,
+            animationDuration: `${mote.duration}s`,
+            animationDelay: `${mote.delay}s`,
           }}
         />
       ))}
 
-      {/* Flashlight (soft light around cursor) */}
       <div
         className="absolute inset-0 transition-opacity"
         style={{
@@ -77,16 +77,14 @@ export default function FlashlightFog({ danger, intensity }: Props) {
         }}
       />
 
-      {/* Darkness that opens near cursor — gives a "holding a light" feel */}
       <div
         className="absolute inset-0"
         style={{
-          background: `radial-gradient(circle 200px at ${pos.x}% ${pos.y}%, transparent 0%, rgba(0,0,0,0.55) 55%, rgba(0,0,0,0.78) 100%)`,
-          opacity: 0.9 - intensity * 0.3,
+          background: `radial-gradient(circle 240px at ${pos.x}% ${pos.y}%, transparent 0%, rgba(0,0,0,0.22) 55%, rgba(0,0,0,0.5) 100%)`,
+          opacity: 0.78 - intensity * 0.2,
         }}
       />
 
-      {/* Red danger wash */}
       {danger && <div className="absolute inset-0 danger-pulse" />}
     </div>
   );

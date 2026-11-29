@@ -3,43 +3,38 @@ type Props = {
   active: boolean;
 };
 
-/** Circular proximity radar with a sweeping beam and ghost blip. */
 export default function Radar({ proximity, active }: Props) {
-  const blipAngle = -90 + 35; // generic ghost bearing
-  const radius = 40; // % of half-width
-  // strong return (prox~1) => blip near center; weak (prox~0) => near the rim
+  const blipAngle = -90 + 35;
+  const radius = 40;
   const blipRadius = (1 - proximity) * radius;
-
   const bx = 50 + Math.cos((blipAngle * Math.PI) / 180) * blipRadius;
   const by = 50 + Math.sin((blipAngle * Math.PI) / 180) * blipRadius;
+  const label =
+    proximity >= 0.96 ? "CONTACT" : proximity > 0.58 ? "PROCHE" : proximity > 0.28 ? "FAIBLE" : "LOINTAIN";
+  const signal = Math.round(proximity * 100);
 
   return (
-    <div className="rounded-md border-2 border-emerald-900/60 bg-black/70 p-3">
-      <div className="mb-2 flex items-center justify-between text-emerald-400">
-        <span className="text-sm tracking-widest">RADAR · PROXIMITÉ</span>
+    <div className="panel" data-testid="radar">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="panel-title">RADAR · PROXIMITÉ</span>
         <span
-          className={`text-xs ${
-            proximity > 0.6 ? "glow-red text-red-400 blink" : "text-emerald-700"
-          }`}
+          className={`text-xs ${proximity > 0.58 ? "glow-red blink text-red-300" : "text-emerald-500"}`}
         >
-          {proximity > 0.6 ? "CONTACT" : proximity > 0.25 ? "PROCHE" : "LOINTAIN"}
+          {label}
         </span>
       </div>
 
-      <div className="relative mx-auto aspect-square w-full max-w-[170px] rounded-full border border-emerald-700/50 bg-emerald-950/30">
-        {/* Rings */}
-        {[70, 45, 20].map((r) => (
+      <div className="relative mx-auto aspect-square w-full max-w-[136px] rounded-full border border-emerald-800/60 bg-emerald-950/30">
+        {[70, 45, 20].map((inset) => (
           <div
-            key={r}
+            key={inset}
             className="absolute rounded-full border border-emerald-800/40"
-            style={{ inset: `${r / 2}%` }}
+            style={{ inset: `${inset / 2}%` }}
           />
         ))}
-        {/* Cross hair */}
         <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-emerald-800/30" />
-        <div className="absolute top-1/2 left-0 h-px w-full -translate-y-1/2 bg-emerald-800/30" />
+        <div className="absolute left-0 top-1/2 h-px w-full -translate-y-1/2 bg-emerald-800/30" />
 
-        {/* Sweep beam */}
         {active && (
           <div
             className="radar-sweep absolute inset-0 rounded-full"
@@ -50,26 +45,34 @@ export default function Radar({ proximity, active }: Props) {
           />
         )}
 
-        {/* Center */}
-        <div className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-400 glow-green" />
+        <div className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-300 glow-green" />
 
-        {/* Ghost blip */}
         {active && (
           <>
             <div
-              className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-500 glow-red radar-ping"
+              className="radar-ping absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-500 glow-red"
               style={{ left: `${bx}%`, top: `${by}%` }}
             />
             <div
-              className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-400"
+              className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-300"
               style={{ left: `${bx}%`, top: `${by}%` }}
             />
           </>
         )}
       </div>
-      <div className="mt-1 text-center text-[10px] text-emerald-700">
-        champ: 12m · {active ? "balayage actif" : "en veille"}
+
+      <div className="mt-2 flex items-center gap-2">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-emerald-950">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-yellow-400 to-red-500 transition-all duration-300"
+            style={{ width: `${signal}%` }}
+          />
+        </div>
+        <span className="w-9 text-right text-[11px] tabular-nums text-emerald-400">{signal}%</span>
       </div>
+      <p className="mt-1 text-center text-[11px] text-emerald-600">
+        Le radar donne la proximité, pas la direction.
+      </p>
     </div>
   );
 }

@@ -1,0 +1,37 @@
+W1129 21:27:52.778000 29224 venv\Lib\site-packages\torch\distributed\elastic\multiprocessing\redirects.py:29] NOTE: Redirects are currently not supported in Windows or MacOs.
+Unable to import `torchao` Tensor objects. This may affect loading checkpoints serialized with `torchao`
+{
+  "status": "ok",
+  "provider": "sdcpp",
+  "model": "z-image-turbo-sdcpp",
+  "save_dir": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\ghosts",
+  "images": [
+    {
+      "path": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\ghosts\\sdcpp-z-image-turbo\\20261129-212809_portrait-pale-spectral-woman-tattered-white_seed161207670.webp",
+      "seed": 161207670,
+      "prompt": "portrait of a pale spectral woman in a tattered white Victorian dress, long black hair floating, translucent ectoplasm, hollow dark eyes, faint green glow, dark abandoned manor background, soft fog, cinematic horror photography, head and shoulders, centered, no text, no watermark"
+    },
+    {
+      "path": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\ghosts\\sdcpp-z-image-turbo\\20261129-212815_portrait-violent-poltergeist-blurred-humanoid-silhouette_seed443439095.webp",
+      "seed": 443439095,
+      "prompt": "portrait of a violent poltergeist, blurred humanoid silhouette made of static and green sparks, floating broken crockery and chair legs, no visible face, dark manor room, cinematic horror photography, centered, no text, no watermark"
+    },
+    {
+      "path": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\ghosts\\sdcpp-z-image-turbo\\20261129-212821_portrait-tall-shadow-figure-elongated-limbs_seed730576572.webp",
+      "seed": 730576572,
+      "prompt": "portrait of a tall shadow figure with elongated limbs, body made of dense black smoke, two faint pale green eyes, standing in a dark doorway, cinematic horror photography, centered, no text, no watermark"
+    },
+    {
+      "path": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\ghosts\\sdcpp-z-image-turbo\\20261129-212827_portrait-gaunt-spectral-man-ragged-19th_seed2007058117.webp",
+      "seed": 2007058117,
+      "prompt": "portrait of a gaunt spectral man in a ragged 19th century coat, pale grey skin, hollow sorrowful eyes, green mist around him, dark abandoned manor background, cinematic horror photography, head and shoulders, centered, no text, no watermark"
+    },
+    {
+      "path": "D:\\0CODE\\0FINAL\\games\\spectro-7-game-development\\public\\assets\\img\\ghosts\\sdcpp-z-image-turbo\\20261129-212834_portrait-horned-shadow-demon-made-smoke_seed1675271815.webp",
+      "seed": 1675271815,
+      "prompt": "portrait of a horned shadow demon made of smoke and embers, burning orange eyes, oppressive presence, dark stone room, cinematic horror photograph, centered, no text, no watermark"
+    }
+  ],
+  "server_reused": false,
+  "keep_server": false
+}

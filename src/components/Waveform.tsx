@@ -2,26 +2,27 @@ type Props = { activity: number; spike: boolean };
 
 export default function Waveform({ activity, spike }: Props) {
   const points = 60;
-  const data = Array.from({ length: points }).map((_, i) => {
-    const base = Math.sin(i * 0.5 + Date.now() * 0.005) * 0.15;
+  const phase = Date.now() * 0.005;
+  const data = Array.from({ length: points }).map((_, index) => {
+    const base = Math.sin(index * 0.5 + phase) * 0.15;
     const noise = (Math.random() - 0.5) * activity * 0.9;
     const spikeBoost = spike ? (Math.random() - 0.5) * 1.4 : 0;
     return 0.5 + base + noise + spikeBoost;
   });
 
   const path = data
-    .map((v, i) => `${i === 0 ? "M" : "L"} ${(i / (points - 1)) * 100} ${v * 100}`)
+    .map((value, index) => `${index === 0 ? "M" : "L"} ${(index / (points - 1)) * 100} ${value * 100}`)
     .join(" ");
 
   return (
-    <div className="rounded-md border-2 border-emerald-900/60 bg-black/70 p-3">
-      <div className="mb-1 flex items-center justify-between text-emerald-400">
-        <span className="text-sm tracking-widest">SISMOGRAPHE PARANORMAL</span>
-        <span className={`text-xs ${spike ? "glow-red text-red-400 blink" : "text-emerald-700"}`}>
+    <div className="panel" data-testid="waveform">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <span className="panel-title">SISMOGRAPHE</span>
+        <span className={`text-[11px] ${spike ? "glow-red blink text-red-300" : "text-emerald-600"}`}>
           {spike ? "PIC DÉTECTÉ" : "écoute…"}
         </span>
       </div>
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-16 w-full">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-14 w-full" aria-hidden="true">
         <path
           d={path}
           fill="none"

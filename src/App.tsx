@@ -1,426 +1,669 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import EMFMeter from "./components/EMFMeter";
-import ThermoMeter from "./components/ThermoMeter";
-import RoomMap from "./components/RoomMap";
-import ActivityLog from "./components/ActivityLog";
-import SpiritBox from "./components/SpiritBox";
-import Waveform from "./components/Waveform";
-import StaticOverlay from "./components/StaticOverlay";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Bestiary from "./components/Bestiary";
+import EndScreen from "./components/EndScreen";
+import GameScreen from "./components/GameScreen";
 import IdentifyPanel from "./components/IdentifyPanel";
-import FlashlightFog from "./components/FlashlightFog";
-import GhostApparition from "./components/GhostApparition";
-import Radar from "./components/Radar";
-import { AMBIENT_EVENTS, GHOSTS, ROOMS } from "./game/data";
-import type { GameState, LogEntry } from "./game/types";
+import MenuScreen from "./components/MenuScreen";
+import PauseMenu from "./components/PauseMenu";
+import TutorialOverlay from "./components/TutorialOverlay";
+import {
+  AMBIENT_EVENTS,
+  BASELINE_TEMP,
+  DIFFICULTIES,
+  GHOSTS,
+  MAX_DIST,
+  ROOMS,
+  computeRank,
+} from "./game/data";
+import {
+  hasSeenTutorial,
+  loadSettings,
+  loadStats,
+  markTutorialSeen,
+  saveSettings,
+  saveStats,
+} from "./game/storage";
+import type {
+  Difficulty,
+  DifficultyId,
+  Evidence,
+  GameState,
+  GameView,
+  GhostId,
+  GhostType,
+  LogEntry,
+  Objective,
+  Settings,
+  Stats,
+} from "./game/types";
 import { audio } from "./audio/AudioEngine";
 
-const BASELINE_TEMP = 14.5;
-const MAX_DIST = Math.hypot(2, 3); // grid diagonal
-
-function pad(n: number) {
-  return n.toString().padStart(2, "0");
+function pad(value: number) {
+  return value.toString().padStart(2, "0");
 }
+
 function nowTime() {
-  const d = new Date();
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-function roomById(id: string) {
-  return ROOMS.find((r) => r.id === id)!;
-}
-function proximity(a: string, b: string) {
-  const ra = roomById(a);
-  const rb = roomById(b);
-  return Math.max(0, 1 - Math.hypot(ra.x - rb.x, ra.y - rb.y) / MAX_DIST);
+  const date = new Date();
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
-function Flame() {
-  return (
-    <span className="relative inline-block h-4 w-3 align-middle">
-      <span className="flame absolute inset-0 origin-bottom bg-gradient-to-t from-orange-600 via-yellow-300 to-yellow-100"
-        style={{ clipPath: "ellipse(45% 60% at 50% 60%)", borderRadius: "50% 50% 50% 50% / 60% 60% 40% 40%" }} />
-    </span>
-  );
+function roomById(id: string) {
+  return ROOMS.find((room) => room.id === id) ?? ROOMS[0];
 }
+
+function proximity(a: string, b: string) {
+  const roomA = roomById(a);
+  const roomB = roomById(b);
+  return Math.max(0, 1 - Math.hypot(roomA.x - roomB.x, roomA.y - roomB.y) / MAX_DIST);
+}
+
+const EMPTY_EVIDENCE: Evidence = { emfReadings: [], tempReadings: [], spiritResponses: 0 };
 
 export default function App() {
-  const [state, setState] = useState<GameState>("menu");
+  const [screen, setScreen] = useState<GameState>("menu");
+  const [difficulty, setDifficulty] = useState<Difficulty>(DIFFICULTIES[1]);
+  const [ghost, setGhost] = useState<GhostType>(GHOSTS[0]);
   const [currentRoom, setCurrentRoom] = useState(ROOMS[0].id);
   const [ghostRoom, setGhostRoom] = useState(ROOMS[0].id);
-  const [ghostType, setGhostType] = useState(GHOSTS[0]);
   const [emf, setEmf] = useState(0.4);
   const [temp, setTemp] = useState(BASELINE_TEMP);
   const [spike, setSpike] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [spiritOn, setSpiritOn] = useState(false);
-  const [staticIntensity, setStaticIntensity] = useState(0.05);
-  const [shake, setShake] = useState(false);
-  const [emfPerRoom, setEmfPerRoom] = useState<Record<string, number>>({});
-  const [evidence, setEvidence] = useState({ emfMax: 0, tempMin: 99, tempMax: -99, spiritResponses: 0 });
   const [sanity, setSanity] = useState(100);
-  const [guessResult, setGuessResult] = useState<{ ok: boolean; ghost: string } | null>(null);
-  const [tick, setTick] = useState(0);
-  const [muted, setMuted] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [evidence, setEvidence] = useState<Evidence>(EMPTY_EVIDENCE);
+  const [ghostScans, setGhostScans] = useState(0);
+  const [scans, setScans] = useState(0);
+  const [mistakes, setMistakes] = useState(0);
+  const [emfPerRoom, setEmfPerRoom] = useState<Record<string, number>>({});
+  const [scanCooldown, setScanCooldown] = useState(0);
   const [scanFlash, setScanFlash] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [tutorialFirstRun, setTutorialFirstRun] = useState(false);
+  const [bestiaryOpen, setBestiaryOpen] = useState(false);
+  const [newDiscovery, setNewDiscovery] = useState(false);
+  const [loseReason, setLoseReason] = useState("");
+  const [settings, setSettings] = useState<Settings>(() => loadSettings());
+  const [stats, setStats] = useState<Stats>(() => loadStats());
+  const [tick, setTick] = useState(0);
+
   const logId = useRef(0);
-  const curEmf = useRef(0);
+  const curEmf = useRef(0.4);
   const curTemp = useRef(BASELINE_TEMP);
+  const elapsedRef = useRef(0);
+  const nextMoveAt = useRef(0);
+  const lastPhraseAt = useRef(-99);
+  const simTick = useRef(-1);
+  const resolved = useRef(false);
+
   curEmf.current = emf;
   curTemp.current = temp;
 
+  useEffect(() => {
+    audio.setVolume(settings.volume);
+    audio.setMuted(settings.muted);
+  }, [settings.volume, settings.muted]);
+
   const addLog = useCallback((text: string, level: LogEntry["level"] = "info") => {
-    setLogs((prev) => [...prev, { id: logId.current++, time: nowTime(), text, level }].slice(-90));
+    setLogs((previous) =>
+      [...previous, { id: logId.current++, time: nowTime(), text, level }].slice(-100),
+    );
   }, []);
 
-  const startGame = useCallback(() => {
-    audio.init();
+  const beginHunt = useCallback(() => {
+    markTutorialSeen();
+    setTutorialOpen(false);
+    setTutorialFirstRun(false);
+    setScreen("hunting");
+    audio.setScene("hunt");
     audio.setCalm();
-    audio.playUiClick();
-    const ghost = GHOSTS[Math.floor(Math.random() * GHOSTS.length)];
-    const room = ROOMS[Math.floor(Math.random() * ROOMS.length)].id;
-    setGhostType(ghost);
-    setGhostRoom(room);
-    setCurrentRoom(ROOMS[0].id);
-    setEmf(0.4);
-    setTemp(BASELINE_TEMP);
-    setLogs([]);
-    setEvidence({ emfMax: 0, tempMin: 99, tempMax: -99, spiritResponses: 0 });
-    setSanity(100);
-    setEmfPerRoom({});
-    setGuessResult(null);
-    setSpiritOn(false);
-    setState("hunting");
-    setTimeout(() => {
-      addLog("SPECTRO-7 initialisé. Bonne chasse, agent.", "info");
-      addLog("Cible : entité non identifiée dans le manoir Saint-Croix.", "warn");
-    }, 120);
+    addLog("SPECTRO-7 initialisé. Bonne chasse, agent.", "success");
+    addLog("Cible : entité non identifiée dans le manoir Saint-Croix.", "warn");
   }, [addLog]);
 
-  const toggleMute = () => {
-    audio.init();
-    const m = audio.toggleMute();
-    setMuted(m);
-  };
+  const startGame = useCallback(
+    (nextDifficulty: Difficulty = difficulty) => {
+      const seen = hasSeenTutorial();
+      const nextGhost = GHOSTS[Math.floor(Math.random() * GHOSTS.length)];
+      const nextRoom = ROOMS[Math.floor(Math.random() * ROOMS.length)];
 
-  // Main simulation loop
-  useEffect(() => {
-    if (state !== "hunting") return;
-    const id = setInterval(() => setTick((t) => t + 1), 200);
-    return () => clearInterval(id);
-  }, [state]);
+      audio.init();
+      audio.playUiClick();
+      audio.setSpiritBox(false);
 
-  // Update readings based on tick
+      setDifficulty(nextDifficulty);
+      setGhost(nextGhost);
+      setGhostRoom(nextRoom.id);
+      setCurrentRoom(ROOMS[0].id);
+      setEmf(0.4);
+      setTemp(BASELINE_TEMP);
+      setSpike(false);
+      setLogs([]);
+      logId.current = 0;
+      setSpiritOn(false);
+      setSanity(100);
+      setElapsed(0);
+      elapsedRef.current = 0;
+      setEvidence({ ...EMPTY_EVIDENCE });
+      setGhostScans(0);
+      setScans(0);
+      setMistakes(0);
+      setEmfPerRoom({});
+      setScanCooldown(0);
+      setScanFlash(false);
+      setPaused(false);
+      setNewDiscovery(false);
+      setLoseReason("");
+      setBestiaryOpen(false);
+      setTutorialOpen(false);
+      setTutorialFirstRun(!seen);
+      setScreen(seen ? "hunting" : "briefing");
+      nextMoveAt.current = nextDifficulty.ghostMoveInterval;
+      lastPhraseAt.current = -99;
+      simTick.current = -1;
+      resolved.current = false;
+
+      if (seen) {
+        audio.setScene("hunt");
+        audio.setCalm();
+        addLog("SPECTRO-7 initialisé. Bonne chasse, agent.", "success");
+        addLog("Cible : entité non identifiée dans le manoir Saint-Croix.", "warn");
+      } else {
+        audio.setScene("identify");
+      }
+    },
+    [difficulty, addLog],
+  );
+
   useEffect(() => {
-    if (state !== "hunting") return;
+    if (screen !== "hunting" || paused) return;
+    const id = window.setInterval(() => setTick((value) => value + 1), 250);
+    return () => window.clearInterval(id);
+  }, [screen, paused]);
+
+  const moveGhost = useCallback(
+    (reason: "timer" | "wrong" = "timer") => {
+      setGhostRoom((current) => {
+        const candidates = ROOMS.filter((room) => room.id !== current);
+        return candidates[Math.floor(Math.random() * candidates.length)].id;
+      });
+      if (reason === "timer") addLog("L'entité se déplace. Le radar s'affole.", "danger");
+      audio.playGhostMove();
+    },
+    [addLog],
+  );
+
+  // Simulation loop: one pass per 250 ms tick.
+  useEffect(() => {
+    if (screen !== "hunting" || paused) return;
+    if (simTick.current === tick) return;
+    simTick.current = tick;
+
+    const nextElapsed = elapsedRef.current + 0.25;
+    elapsedRef.current = nextElapsed;
+    setElapsed(nextElapsed);
+
     const prox = proximity(currentRoom, ghostRoom);
-    const nearGhost = prox >= 0.99;
-    const [emfMin, emfMax] = ghostType.emfRange;
-    const [tMin, tMax] = ghostType.tempRange;
+    const near = prox >= 0.99;
+    const [emfMin, emfMax] = ghost.emfRange;
+    const [tempMin, tempMax] = ghost.tempRange;
 
     let targetEmf = 0.2 + Math.random() * 0.6 + prox * 0.4;
-    if (nearGhost) targetEmf = emfMin + Math.random() * (emfMax - emfMin);
+    if (near) targetEmf = emfMin + Math.random() * (emfMax - emfMin);
 
-    const isSpike = nearGhost && Math.random() < 0.09;
+    const isSpike = near && Math.random() < 0.08;
     if (isSpike) {
-      targetEmf = Math.min(5, emfMax + Math.random() * 1.3);
+      targetEmf = Math.min(5, emfMax + Math.random() * 1.2);
       setSpike(true);
-      setShake(true);
       audio.playSpike();
-      setStaticIntensity((s) => Math.min(1, s + 0.5));
-      setTimeout(() => setSpike(false), 400);
-      setTimeout(() => setShake(false), 400);
-      if (Math.random() < 0.45) {
+      window.setTimeout(() => setSpike(false), 450);
+      if (Math.random() < 0.4) {
         audio.playWhisper(0.6);
         addLog(AMBIENT_EVENTS[Math.floor(Math.random() * AMBIENT_EVENTS.length)], "ghost");
       }
     }
-    setEmf((cur) => cur + (targetEmf - cur) * 0.35 + (Math.random() - 0.5) * 0.15);
+
+    setEmf((current) => current + (targetEmf - current) * 0.35 + (Math.random() - 0.5) * 0.15);
 
     let targetTemp = BASELINE_TEMP + (Math.random() - 0.5) * 1.2;
-    if (nearGhost) targetTemp = tMin + Math.random() * (tMax - tMin);
-    setTemp((cur) => cur + (targetTemp - cur) * 0.15 + (Math.random() - 0.5) * 0.3);
+    if (near) targetTemp = tempMin + Math.random() * (tempMax - tempMin);
+    setTemp((current) => current + (targetTemp - current) * 0.15 + (Math.random() - 0.5) * 0.3);
 
-    setStaticIntensity((s) => {
-      const target = 0.04 + prox * 0.35;
-      return s + (target - s) * 0.12;
+    setSanity((current) => {
+      const delta = near ? -0.16 * difficulty.sanityDrain : 0.04;
+      return Math.max(0, Math.min(100, current + delta));
     });
 
-    if (nearGhost) setSanity((s) => Math.max(0, s - 0.16));
-    else setSanity((s) => Math.min(100, s + 0.05));
+    setScanCooldown((current) => Math.max(0, current - 0.25));
 
-    setEvidence((e) => ({
-      emfMax: Math.max(e.emfMax, curEmf.current),
-      tempMin: Math.min(e.tempMin, curTemp.current),
-      tempMax: Math.max(e.tempMax, curTemp.current),
-      spiritResponses: e.spiritResponses + (spiritOn && nearGhost && Math.random() < 0.05 ? 1 : 0),
-    }));
+    if (nextElapsed >= nextMoveAt.current) {
+      moveGhost("timer");
+      nextMoveAt.current = nextElapsed + difficulty.ghostMoveInterval;
+    }
 
-    setEmfPerRoom((m) => ({ ...m, [currentRoom]: Math.max(m[currentRoom] || 0, curEmf.current) }));
-
-    // Tension drives the whole audio atmosphere
     const tension = Math.min(1, 0.12 + prox * 0.7 + (1 - sanity / 100) * 0.2);
     audio.setTension(tension, curEmf.current);
 
-    if (!isSpike && Math.random() < 0.018) {
-      addLog(AMBIENT_EVENTS[Math.floor(Math.random() * AMBIENT_EVENTS.length)], nearGhost ? "danger" : "warn");
+    if (!isSpike && Math.random() < 0.014) {
+      addLog(
+        AMBIENT_EVENTS[Math.floor(Math.random() * AMBIENT_EVENTS.length)],
+        near ? "danger" : "warn",
+      );
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // The simulation reads the values from this render; tick is the clock.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tick]);
 
-  // Lose on sanity depletion
   useEffect(() => {
-    if (sanity <= 0 && state === "hunting") {
-      audio.playLose();
-      setState("lose");
-      addLog("Santé mentale épuisée. Vous fuyez le manoir...", "ghost");
-    }
-  }, [sanity, state, addLog]);
+    if (screen !== "hunting" || sanity > 0 || resolved.current) return;
+    resolved.current = true;
+    audio.setScene("end");
+    audio.playLose();
+    const nextStats = { ...stats, losses: stats.losses + 1 };
+    setStats(nextStats);
+    saveStats(nextStats);
+    setLoseReason("Votre santé mentale s'est épuisée. Le manoir vous a gardé.");
+    setScreen("lose");
+  }, [sanity, screen, stats]);
 
-  const onSelectRoom = (id: string) => {
-    if (state !== "hunting" || id === currentRoom) return;
-    audio.playFootstep();
-    setCurrentRoom(id);
-    addLog(`Déplacement vers ${roomById(id).name}...`, "info");
-    setStaticIntensity(0.45);
-    setShake(true);
-    setTimeout(() => setShake(false), 300);
-  };
-
-  // Active scan: take a focused reading in the current room
-  const onScan = () => {
-    audio.playUiClick();
-    setScanFlash(true);
-    setTimeout(() => setScanFlash(false), 500);
-    const v = curEmf.current;
-    setEmfPerRoom((m) => ({ ...m, [currentRoom]: Math.max(m[currentRoom] || 0, v) }));
-    addLog(`Relevé ciblé @ ${roomById(currentRoom).name} → EMF ${v.toFixed(2)} mG · ${curTemp.current.toFixed(1)}°C`, "warn");
-  };
-
-  const ghostHintRevealed = useMemo(
-    () => evidence.emfMax >= 4 || evidence.spiritResponses >= 3,
-    [evidence]
+  const onSelectRoom = useCallback(
+    (id: string) => {
+      if (screen !== "hunting" || paused || id === currentRoom) return;
+      audio.init();
+      audio.playFootstep();
+      setCurrentRoom(id);
+      addLog(`Déplacement vers ${roomById(id).name}...`, "info");
+    },
+    [screen, paused, currentRoom, addLog],
   );
 
-  const onGuess = (id: string) => {
-    audio.playUiClick();
-    if (id === ghostType.id) {
-      addLog(`IDENTIFICATION CORRECTE : ${ghostType.name}. Esprit scellé.`, "info");
-      audio.playWin();
-      setState("win");
+  const onScan = useCallback(() => {
+    if (screen !== "hunting" || paused || scanCooldown > 0) return;
+    audio.init();
+    audio.setScene("hunt");
+    audio.playScan();
+    setScanFlash(true);
+    window.setTimeout(() => setScanFlash(false), 350);
+    setScanCooldown(2.4);
+
+    const near = proximity(currentRoom, ghostRoom) >= 0.99;
+    const roomName = roomById(currentRoom).name;
+    const noise = (Math.random() - 0.5) * difficulty.scanNoise * 2;
+    const [emfMin, emfMax] = ghost.emfRange;
+    const [tempMin, tempMax] = ghost.tempRange;
+    const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+    const emfReading = near
+      ? clamp(curEmf.current, emfMin, emfMax) + noise
+      : 0.2 + Math.random() * 0.5;
+    const tempReading = near
+      ? clamp(curTemp.current, tempMin, tempMax) + (Math.random() - 0.5) * 0.6
+      : BASELINE_TEMP + (Math.random() - 0.5) * 0.8;
+
+    setScans((value) => value + 1);
+    setEmfPerRoom((map) => ({
+      ...map,
+      [currentRoom]: Math.max(map[currentRoom] || 0, emfReading),
+    }));
+
+    if (near) {
+      const nextScans = ghostScans + 1;
+      setGhostScans(nextScans);
+      setEvidence((value) => ({
+        ...value,
+        emfReadings: [...value.emfReadings, emfReading].slice(-8),
+        tempReadings: [...value.tempReadings, tempReading].slice(-8),
+      }));
+      addLog(
+        `Relevé ${Math.min(nextScans, 3)}/3 @ ${roomName} : EMF ${emfReading.toFixed(2)} mG · ${tempReading.toFixed(1)}°C`,
+        "warn",
+      );
+      if (nextScans === 3) {
+        addLog("Signature stabilisée. Comparez-la au dossier avant d'identifier.", "success");
+      }
     } else {
-      const wrong = GHOSTS.find((g) => g.id === id)!;
-      addLog(`Erreur : ce n'était pas un ${wrong.name}.`, "ghost");
-      audio.playLose();
-      setGuessResult({ ok: false, ghost: ghostType.name });
-      setState("lose");
+      addLog(`Relevé @ ${roomName} : aucune anomalie (EMF ${emfReading.toFixed(2)} mG).`, "info");
     }
-  };
+  }, [screen, paused, scanCooldown, currentRoom, ghostRoom, difficulty, ghostScans, ghost, addLog]);
+
+  const onSpiritPhrase = useCallback(
+    (phrase: string) => {
+      if (screen !== "hunting" || paused || !spiritOn) return;
+      const now = elapsedRef.current;
+      if (now - lastPhraseAt.current < 2.2) return;
+      lastPhraseAt.current = now;
+      audio.playWhisper(0.65);
+      addLog(`Spirit-Box : « ${phrase} »`, "ghost");
+      const next = evidence.spiritResponses + 1;
+      setEvidence((value) => ({ ...value, spiritResponses: next }));
+      if (next === 3) {
+        addLog("Trois réponses vocales. La signature est confirmée.", "success");
+      }
+    },
+    [screen, paused, spiritOn, evidence.spiritResponses, addLog],
+  );
+
+  const onToggleSpirit = useCallback(() => {
+    if (screen !== "hunting") return;
+    audio.init();
+    audio.playUiClick();
+    const next = !spiritOn;
+    setSpiritOn(next);
+    audio.setSpiritBox(next);
+    addLog(next ? "Spirit-Box activée. Balayage des fréquences..." : "Spirit-Box éteinte.", "info");
+  }, [screen, spiritOn, addLog]);
+
+  const onPause = useCallback(() => {
+    if (screen !== "hunting") return;
+    audio.playUiClick();
+    setPaused(true);
+    setScreen("paused");
+    audio.setScene("identify");
+  }, [screen]);
+
+  const onResume = useCallback(() => {
+    setPaused(false);
+    setScreen("hunting");
+    audio.setScene("hunt");
+    audio.playUiClick();
+  }, []);
+
+  const onQuit = useCallback(() => {
+    setPaused(false);
+    setSpiritOn(false);
+    audio.setSpiritBox(false);
+    audio.setScene("menu");
+    audio.setCalm();
+    setScreen("menu");
+  }, []);
+
+  const onIdentify = useCallback(() => {
+    if (screen !== "hunting" || paused) return;
+    audio.playUiClick();
+    setScreen("identify");
+    audio.setScene("identify");
+  }, [screen, paused]);
+
+  const onCancelIdentify = useCallback(() => {
+    audio.playUiClick();
+    setScreen("hunting");
+    audio.setScene("hunt");
+  }, []);
+
+  const onGuess = useCallback(
+    (id: GhostId) => {
+      if (screen !== "identify" || resolved.current) return;
+      audio.playUiClick();
+      if (id === ghost.id) {
+        resolved.current = true;
+        const rank = computeRank(elapsed, sanity, mistakes);
+        const first = !stats.discovered.includes(ghost.id);
+        const nextStats: Stats = {
+          ...stats,
+          wins: stats.wins + 1,
+          bestTime: stats.bestTime === null ? elapsed : Math.min(stats.bestTime, elapsed),
+          discovered: first ? [...stats.discovered, ghost.id] : stats.discovered,
+          lastRank: rank,
+        };
+        setStats(nextStats);
+        saveStats(nextStats);
+        setNewDiscovery(first);
+        setScreen("win");
+        audio.setScene("end");
+        audio.playWin();
+        addLog(`Identification correcte : ${ghost.name}. Esprit scellé.`, "success");
+        return;
+      }
+
+      const wrong = GHOSTS.find((item) => item.id === id) ?? GHOSTS[0];
+      const nextMistakes = mistakes + 1;
+      const nextSanity = Math.max(0, sanity - 28);
+      setMistakes(nextMistakes);
+      setSanity(nextSanity);
+
+      if (nextMistakes >= difficulty.maxMistakes || nextSanity <= 0) {
+        resolved.current = true;
+        const nextStats = { ...stats, losses: stats.losses + 1 };
+        setStats(nextStats);
+        saveStats(nextStats);
+        setLoseReason(
+          `Vous avez désigné « ${wrong.name} ». L'entité était « ${ghost.name} ». Le protocole a échoué.`,
+        );
+        setScreen("lose");
+        audio.setScene("end");
+        audio.playLose();
+        addLog(`Erreur fatale : ${wrong.name}. La chasse s'arrête.`, "ghost");
+        return;
+      }
+
+      setScreen("hunting");
+      audio.setScene("hunt");
+      audio.playWrong();
+      moveGhost("wrong");
+      nextMoveAt.current = elapsedRef.current + difficulty.ghostMoveInterval;
+      addLog(
+        `Erreur : ce n'était pas « ${wrong.name} ». L'entité vous a senti et se déplace.`,
+        "ghost",
+      );
+      addLog(
+        `Santé mentale -28. Il reste ${difficulty.maxMistakes - nextMistakes} chance(s).`,
+        "danger",
+      );
+    },
+    [screen, ghost, elapsed, sanity, mistakes, stats, difficulty, addLog, moveGhost],
+  );
+
+  const onHowTo = useCallback(() => {
+    audio.init();
+    audio.setScene(screen === "menu" || screen === "briefing" ? "menu" : "identify");
+    audio.playUiClick();
+    setTutorialFirstRun(false);
+    setTutorialOpen(true);
+  }, [screen]);
+
+  const closeTutorial = useCallback(() => {
+    setTutorialOpen(false);
+    if (screen === "briefing") beginHunt();
+  }, [screen, beginHunt]);
+
+  const onOpenBestiary = useCallback(() => {
+    audio.init();
+    audio.setScene("menu");
+    audio.playUiClick();
+    setBestiaryOpen(true);
+  }, []);
+
+  const onSelectDifficulty = useCallback((id: DifficultyId) => {
+    const next = DIFFICULTIES.find((item) => item.id === id) ?? DIFFICULTIES[1];
+    setDifficulty(next);
+    audio.init();
+    audio.setScene("menu");
+    audio.playUiClick();
+  }, []);
+
+  const onToggleMute = useCallback(() => {
+    audio.init();
+    const muted = audio.toggleMute();
+    const next = { ...settings, muted };
+    setSettings(next);
+    saveSettings(next);
+  }, [settings]);
+
+  const onVolume = useCallback(
+    (value: number) => {
+      audio.init();
+      const muted = value <= 0;
+      audio.setVolume(value);
+      audio.setMuted(muted);
+      const next = { ...settings, volume: value, muted };
+      setSettings(next);
+      saveSettings(next);
+    },
+    [settings],
+  );
 
   const prox = proximity(currentRoom, ghostRoom);
-  const ghostOpacity = spike ? 0.85 : prox > 0.6 ? (prox - 0.6) * 2 * 0.8 : 0;
-  const currentRoomName = roomById(currentRoom).name;
-
-  // ===== MENU =====
-  if (state === "menu") {
-    return (
-      <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-black">
-        <div className="crt-scanlines crt-vignette absolute inset-0" />
-        <FlashlightFog danger={false} intensity={0.1} />
-        <StaticOverlay intensity={0.12} />
-        <div className="absolute right-4 top-4 z-30">
-          <button onClick={toggleMute} aria-label={muted ? "Activer le son" : "Couper le son"} className="border border-emerald-800 bg-black/60 px-3 py-1 text-xs text-emerald-400 hover:bg-emerald-900/40">
-            {muted ? "🔇 MUET" : "🔊 SON"}
-          </button>
-        </div>
-        <div className="relative z-10 max-w-2xl min-h-[420px] px-6 text-center">
-          <div className="pointer-events-none absolute -top-28 left-1/2 z-0 hidden -translate-x-1/2 scale-[0.6] opacity-50 sm:block">
-            <GhostApparition opacity={0.5} />
-          </div>
-          <div
-            className="glitch relative mb-4 text-6xl tracking-widest text-emerald-300 glow-green md:text-7xl"
-            data-text="SPECTRO-7"
-          >
-            SPECTRO-7
-          </div>
-          <p className="mb-2 text-xl text-emerald-400 flicker">── Traqueur Paranormal Portable ──</p>
-          <p className="mb-8 text-sm leading-relaxed text-emerald-600">
-            Manoir Saint-Croix · 03h17 · Une entité hante les lieux.<br />
-            Localisez-la, observez ses manifestations, puis identifiez l'esprit.<br />
-            Restez prudent : votre santé mentale s'érode en sa présence.
-          </p>
-
-          <div className="mb-8 grid grid-cols-2 gap-3 text-left text-xs text-emerald-500 md:grid-cols-4">
-            {[["EMF-K2", "Champs électromagnétiques"], ["THERMO-X", "Anomalies thermiques"], ["SPIRIT-BOX", "Voix de l'au-delà"], ["RADAR", "Proximité de l'entité"]].map(([k, v]) => (
-              <div key={k} className="rounded-sm border border-emerald-900 bg-emerald-950/30 p-2">
-                <div className="text-emerald-300">{k}</div>
-                <div className="text-emerald-700">{v}</div>
-              </div>
-            ))}
-          </div>
-
-          <button
-            onClick={startGame}
-            className="rounded-sm border-2 border-emerald-400 bg-emerald-500/10 px-8 py-3 text-2xl tracking-widest text-emerald-300 glow-green transition-all hover:bg-emerald-500/30 hover:shadow-[0_0_30px_#22c55e]"
-          >
-            ▶ COMMENCER LA CHASSE
-          </button>
-          <p className="mt-6 text-xs text-emerald-800 blink">⚠ N'utilisez pas cet appareil seul. Conservez sel et bougies à portée.</p>
-        </div>
-      </div>
-    );
-  }
-
-  // ===== WIN / LOSE =====
-  if (state === "win" || state === "lose") {
-    const isWin = state === "win";
-    return (
-      <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-black">
-        <div className="crt-scanlines crt-vignette absolute inset-0" />
-        <FlashlightFog danger={!isWin} intensity={isWin ? 0.05 : 0.35} />
-        <StaticOverlay intensity={isWin ? 0.05 : 0.4} />
-        {isWin && <div className="pointer-events-none absolute inset-0 z-10 hue-shift opacity-20" style={{ background: "radial-gradient(circle at center, #22c55e, transparent 70%)" }} />}
-        <div className="relative z-10 max-w-xl px-6 text-center">
-          <div
-            className={`glitch relative mb-4 text-5xl tracking-widest ${isWin ? "text-emerald-300 glow-green" : "text-red-400 glow-red"}`}
-            data-text={isWin ? "MISSION RÉUSSIE" : "MISSION ÉCHOUÉE"}
-          >
-            {isWin ? "MISSION RÉUSSIE" : "MISSION ÉCHOUÉE"}
-          </div>
-          <p className="mb-6 text-lg text-emerald-500">
-            {isWin
-              ? `L'entité « ${ghostType.name} » a été identifiée et scellée.`
-              : guessResult
-              ? `L'entité réelle était : ${guessResult.ghost}. Vous n'êtes jamais ressorti...`
-              : `Le manoir vous a englouti. L'entité court toujours.`}
-          </p>
-          <div className="mb-6 rounded-sm border border-emerald-900 bg-emerald-950/30 p-4 text-left text-sm text-emerald-500">
-            <div>EMF max relevé : <span className="text-yellow-400">{evidence.emfMax.toFixed(2)}</span></div>
-            <div>Température min : <span className="text-cyan-300">{evidence.tempMin === 99 ? "—" : evidence.tempMin.toFixed(1) + "°C"}</span></div>
-            <div>Température max : <span className="text-red-400">{evidence.tempMax === -99 ? "—" : evidence.tempMax.toFixed(1) + "°C"}</span></div>
-            <div>Réponses spirites : <span className="text-amber-300">{evidence.spiritResponses}</span></div>
-          </div>
-          <button
-            onClick={startGame}
-            className="rounded-sm border-2 border-emerald-400 bg-emerald-500/10 px-6 py-2 text-lg tracking-widest text-emerald-300 hover:bg-emerald-500/30"
-          >
-            ↻ NOUVELLE CHASSE
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // ===== HUNTING =====
   const nearGhost = prox >= 0.99;
 
+  const objectives: Objective[] = [
+    {
+      id: "locate",
+      label: "Localiser l'entité",
+      done: nearGhost || ghostScans > 0,
+      hint: "Le radar donne la proximité, pas la direction.",
+    },
+    {
+      id: "measure",
+      label: "Récolter 3 relevés",
+      done: ghostScans >= 3,
+      hint: "Analysez la pièce trois fois pour stabiliser la signature.",
+    },
+    {
+      id: "identify",
+      label: "Identifier l'entité",
+      done: false,
+      hint: "Comparez les moyennes aux cinq signatures du dossier.",
+    },
+  ];
+
+  let hint = "";
+  if (difficulty.showHints) {
+    if (ghostScans >= 3) {
+      hint = "Vos moyennes sont stables. Ouvrez le dossier et comparez-les aux cinq signatures.";
+    } else if (nearGhost) {
+      hint = "Vous êtes dans la bonne pièce. Analysez-la trois fois pour stabiliser la signature.";
+    } else if (spiritOn) {
+      hint = "La Spirit-Box ne capte rien ici. Elle ne répond que dans la pièce de l'entité.";
+    } else {
+      hint = "Le radar donne la proximité, pas la direction. Faites le tour des pièces et cherchez le contact le plus fort.";
+    }
+  }
+
+  const view: GameView = {
+    ghost,
+    currentRoom,
+    emf,
+    temp,
+    spike,
+    logs,
+    spiritOn,
+    sanity,
+    elapsed,
+    evidence,
+    ghostScans,
+    scans,
+    nearGhost,
+    proximity: prox,
+    scanCooldown,
+    difficulty,
+    paused,
+    muted: settings.muted,
+    volume: settings.volume,
+    objectives,
+    emfPerRoom,
+    hint,
+    mistakes,
+    scanFlash,
+  };
+
+  if (screen === "menu" || screen === "briefing") {
+    return (
+      <>
+        <MenuScreen
+          difficulty={difficulty}
+          onSelectDifficulty={onSelectDifficulty}
+          onStart={() => startGame()}
+          onHowTo={onHowTo}
+          onBestiary={onOpenBestiary}
+          stats={stats}
+          muted={settings.muted}
+          volume={settings.volume}
+          onToggleMute={onToggleMute}
+          onVolume={onVolume}
+        />
+        {(screen === "briefing" || tutorialOpen) && (
+          <TutorialOverlay
+            firstRun={tutorialFirstRun}
+            onClose={closeTutorial}
+            onSkip={closeTutorial}
+          />
+        )}
+        {bestiaryOpen && <Bestiary stats={stats} onClose={() => setBestiaryOpen(false)} />}
+      </>
+    );
+  }
+
+  if (screen === "win" || screen === "lose") {
+    return (
+      <EndScreen
+        result={screen}
+        ghost={ghost}
+        reason={
+          screen === "win"
+            ? `Vous avez identifié l'entité en ${Math.floor(elapsed)} secondes, avec ${Math.round(sanity)} % de santé mentale.`
+            : loseReason
+        }
+        time={elapsed}
+        sanity={sanity}
+        mistakes={mistakes}
+        ghostScans={ghostScans}
+        rank={computeRank(elapsed, sanity, mistakes)}
+        newDiscovery={newDiscovery}
+        onReplay={() => startGame(difficulty)}
+        onMenu={onQuit}
+      />
+    );
+  }
+
   return (
-    <div className={`relative h-full w-full overflow-hidden bg-black ${shake ? "shake" : ""} ${nearGhost ? "danger-pulse" : ""}`}>
-      <div className="crt-scanlines crt-vignette absolute inset-0" />
-      <FlashlightFog danger={nearGhost} intensity={staticIntensity} />
-      <GhostApparition opacity={ghostOpacity} />
-      <StaticOverlay intensity={staticIntensity} />
+    <>
+      <GameScreen
+        view={view}
+        actions={{
+          onSelectRoom,
+          onScan,
+          onToggleSpirit,
+          onToggleMute,
+          onPause,
+          onIdentify,
+          onVolume,
+          onSpiritPhrase,
+        }}
+      />
 
-      {/* Scan line */}
-      <div className="pointer-events-none absolute inset-x-0 z-30 h-12 bg-gradient-to-b from-transparent via-emerald-400/10 to-transparent scan-line" />
-      {scanFlash && <div className="pointer-events-none absolute inset-0 z-40 bg-emerald-400/10" />}
+      {screen === "paused" && (
+        <PauseMenu
+          difficulty={difficulty}
+          volume={settings.volume}
+          muted={settings.muted}
+          onVolume={onVolume}
+          onToggleMute={onToggleMute}
+          onResume={onResume}
+          onHowTo={onHowTo}
+          onRestart={() => startGame(difficulty)}
+          onQuit={onQuit}
+        />
+      )}
 
-      <div className="relative z-10 flex h-full flex-col p-3">
-        {/* Header */}
-        <div className="mb-3 flex items-center justify-between rounded-sm border border-emerald-900/60 bg-black/70 px-3 py-1.5">
-          <div className="flex items-center gap-3">
-            <span className="text-xl tracking-widest text-emerald-300 glow-green flicker">SPECTRO-7</span>
-            <Flame />
-            <span className="hidden text-xs text-emerald-700 sm:inline">v3.14 · MANOIR SAINT-CROIX</span>
-          </div>
-          <div className="flex items-center gap-3 text-xs text-emerald-500">
-            <span className="hidden md:inline">
-              PIÈCE : <span className={nearGhost ? "glow-red text-red-400" : "glow-green text-emerald-300"}>{currentRoomName}</span>
-            </span>
-            <span>
-              SANTÉ :{" "}
-              <span className={sanity > 60 ? "text-emerald-300" : sanity > 30 ? "text-yellow-400" : "glow-red text-red-400 blink"}>
-                {sanity.toFixed(0)}%
-              </span>
-            </span>
-            <button onClick={toggleMute} aria-label={muted ? "Activer le son" : "Couper le son"} className="border border-emerald-800 bg-black/40 px-2 py-0.5 text-emerald-400 hover:bg-emerald-900/40">
-              {muted ? "🔇" : "🔊"}
-            </button>
-            <span className="hidden text-emerald-700 lg:inline">{nowTime()}</span>
-          </div>
-        </div>
+      {screen === "identify" && (
+        <IdentifyPanel
+          evidence={evidence}
+          difficulty={difficulty}
+          ghostScans={ghostScans}
+          mistakes={mistakes}
+          onGuess={onGuess}
+          onCancel={onCancelIdentify}
+        />
+      )}
 
-        {/* Main grid */}
-        <div className="grid min-h-0 flex-1 grid-cols-12 gap-3">
-          {/* Left column */}
-          <div className="col-span-12 flex flex-col gap-3 md:col-span-3">
-            <EMFMeter value={Math.max(0, emf)} spike={spike} />
-            <ThermoMeter value={temp} baseline={BASELINE_TEMP} />
-          </div>
-
-          {/* Center column */}
-          <div className="col-span-12 flex flex-col gap-3 md:col-span-5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Radar proximity={prox} active />
-              <div className="flex flex-col gap-2">
-                <button
-                  onClick={onScan}
-                  className="rounded-sm border-2 border-cyan-700 bg-cyan-950/40 py-2 text-sm tracking-widest text-cyan-300 transition-all hover:bg-cyan-900/50 hover:glow-cyan"
-                >
-                  ⌖ ANALYSER LA PIÈCE
-                </button>
-                <button
-                  onClick={() => setState("identify")}
-                  className="flex-1 rounded-sm border-2 border-red-700 bg-red-950/40 py-2 text-sm tracking-widest text-red-300 transition-all hover:bg-red-900/60 hover:glow-red"
-                >
-                  ⚠ IDENTIFIER L'ENTITÉ
-                </button>
-              </div>
-            </div>
-            <RoomMap
-              currentRoom={currentRoom}
-              ghostRoom={ghostRoom}
-              ghostHintRevealed={ghostHintRevealed}
-              emfPerRoom={emfPerRoom}
-              onSelect={onSelectRoom}
-            />
-            <Waveform activity={nearGhost ? 0.5 : prox * 0.3 + 0.12} spike={spike} />
-          </div>
-
-          {/* Right column */}
-          <div className="col-span-12 flex min-h-0 flex-col gap-3 md:col-span-4">
-            <SpiritBox active={spiritOn} ghostNearby={nearGhost} />
-            <button
-              onClick={() => {
-                audio.playUiClick();
-                setSpiritOn((s) => !s);
-                addLog(spiritOn ? "Spirit-box désactivée." : "Spirit-box activée. Balayage en cours...", "info");
-              }}
-              className={`rounded-sm border py-1 text-xs tracking-widest transition-all ${
-                spiritOn ? "border-amber-500 bg-amber-900/30 text-amber-300" : "border-emerald-800 bg-emerald-950/30 text-emerald-500 hover:bg-emerald-900/30"
-              }`}
-            >
-              {spiritOn ? "[ ÉTEINDRE SPIRIT-BOX ]" : "[ ALLUMER SPIRIT-BOX ]"}
-            </button>
-            <div className="min-h-0 flex-1">
-              <ActivityLog entries={logs} />
-            </div>
-          </div>
-        </div>
-
-        {/* Footer hint */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-emerald-900/60 bg-black/70 px-3 py-1 text-xs text-emerald-700">
-          <span>
-            INDICES : EMF max <span className="text-yellow-400">{evidence.emfMax.toFixed(2)}</span> ·
-            T° min <span className="text-cyan-300">{evidence.tempMin === 99 ? "—" : evidence.tempMin.toFixed(1) + "°"}</span> ·
-            T° max <span className="text-red-400">{evidence.tempMax === -99 ? "—" : evidence.tempMax.toFixed(1) + "°"}</span> ·
-            Spirit-box <span className="text-amber-300">{evidence.spiritResponses}</span>
-          </span>
-          <span className={nearGhost ? "glow-red text-red-400 blink" : "text-emerald-500"}>
-            {nearGhost ? "● PRÉSENCE DÉTECTÉE" : `○ proximité ${(prox * 100).toFixed(0)}%`}
-          </span>
-        </div>
-      </div>
-
-      {state === "identify" && <IdentifyPanel evidence={evidence} onGuess={onGuess} onCancel={() => setState("hunting")} />}
-    </div>
+      {tutorialOpen && (
+        <TutorialOverlay
+          firstRun={tutorialFirstRun}
+          onClose={closeTutorial}
+          onSkip={closeTutorial}
+        />
+      )}
+    </>
   );
 }

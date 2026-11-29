@@ -1,5 +1,5 @@
 type Props = {
-  value: number; // °C
+  value: number;
   baseline: number;
 };
 
@@ -7,63 +7,60 @@ export default function ThermoMeter({ value, baseline }: Props) {
   const cold = value < 5;
   const hot = value > 18;
   const anomaly = Math.abs(value - baseline) > 6;
+  const color = cold ? "text-cyan-200 glow-cyan" : hot ? "text-red-300 glow-red" : "text-emerald-200 glow-green";
 
-  const color = cold
-    ? "text-cyan-300 glow-cyan"
-    : hot
-    ? "text-red-400 glow-red"
-    : "text-emerald-300 glow-green";
-
-  // Visualize on a vertical thermometer (-10 to 30)
   const min = -10;
   const max = 30;
-  const pct = Math.max(0, Math.min(1, (value - min) / (max - min)));
+  const percent = Math.max(0, Math.min(1, (value - min) / (max - min)));
 
   return (
-    <div className="relative rounded-md border-2 border-emerald-900/60 bg-black/70 p-3">
-      <div className="mb-2 flex items-center justify-between text-emerald-400">
-        <span className="text-lg tracking-widest">THERMO-X</span>
-        <span className={`text-2xl ${color}`}>{value.toFixed(1)}°C</span>
+    <div className="panel" data-testid="thermo">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="panel-title">THERMO-X</span>
+        <span
+          className={`text-2xl tabular-nums ${color}`}
+          aria-label={`Température ${value.toFixed(1)} degrés Celsius`}
+        >
+          {value.toFixed(1)}°C
+        </span>
       </div>
 
       <div className="flex gap-3">
-        {/* Thermometer column */}
-        <div className="relative h-32 w-6 overflow-hidden rounded-full border border-emerald-900/60 bg-gradient-to-t from-blue-950 via-emerald-950 to-red-950">
+        <div className="relative h-28 w-6 overflow-hidden rounded-full border border-emerald-950 bg-gradient-to-t from-blue-950 via-emerald-950 to-red-950">
           <div
             className={`absolute bottom-0 left-0 right-0 transition-all duration-200 ${
               cold ? "bg-cyan-400" : hot ? "bg-red-500" : "bg-emerald-400"
             }`}
-            style={{ height: `${pct * 100}%` }}
+            style={{ height: `${percent * 100}%` }}
           />
-          {/* Tick marks */}
-          {[0, 25, 50, 75, 100].map((p) => (
+          {[0, 25, 50, 75, 100].map((tick) => (
             <div
-              key={p}
+              key={tick}
               className="absolute left-0 right-0 h-px bg-black/50"
-              style={{ bottom: `${p}%` }}
+              style={{ bottom: `${tick}%` }}
             />
           ))}
         </div>
 
-        <div className="flex-1 space-y-1 text-xs text-emerald-600">
-          <div className="flex justify-between">
-            <span>Référence :</span>
+        <div className="flex-1 space-y-1 text-xs">
+          <div className="flex justify-between gap-2 text-emerald-500">
+            <span>Référence</span>
             <span className="text-emerald-300">{baseline.toFixed(1)}°C</span>
           </div>
-          <div className="flex justify-between">
-            <span>Δ :</span>
-            <span className={anomaly ? "glow-red text-red-400" : "text-emerald-300"}>
+          <div className="flex justify-between gap-2 text-emerald-500">
+            <span>Écart</span>
+            <span className={anomaly ? "glow-red text-red-300" : "text-emerald-300"}>
               {(value - baseline >= 0 ? "+" : "") + (value - baseline).toFixed(1)}°
             </span>
           </div>
-          <div className="mt-2">
-            {cold && <div className="glow-cyan text-cyan-300 blink">⚠ ZONE FROIDE</div>}
-            {hot && <div className="glow-red text-red-400 blink">⚠ SOURCE THERMIQUE</div>}
-            {!cold && !hot && <div className="text-emerald-600">— normal —</div>}
+          <div className="mt-2 min-h-[2.5rem]">
+            {cold && <div className="glow-cyan blink text-cyan-200">⚠ ZONE FROIDE</div>}
+            {hot && <div className="glow-red blink text-red-300">⚠ SOURCE THERMIQUE</div>}
+            {!cold && !hot && <div className="text-emerald-500">— température stable —</div>}
           </div>
-          <div className="mt-3 text-[10px] leading-tight text-emerald-800">
-            Plage opérationnelle<br/>-10°C → 30°C
-          </div>
+          <p className="text-[11px] leading-snug text-emerald-600">
+            Le manoir tourne autour de 14,5°C. Une chute ou une hausse de plus de 6°C est un indice.
+          </p>
         </div>
       </div>
     </div>
